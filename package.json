@@ -1,0 +1,31 @@
+{
+  "name": "citepulse",
+  "version": "1.0.0",
+  "description": "CitePulse (كشّاف AI) — 360° AI-Search Readiness (GEO/AEO), Technical SEO, Security/TLS & Email Deliverability Revenue-Leak Intelligence + 1-Click Auto-Fix Platform",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "vite",
+    "build": "vite build",
+    "lint:rules": "eslint firestore.rules",
+    "test": "node --test tests/unit/*.test.mjs"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "compression": "^1.7.5",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "0.0.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.17.0",
+    "firebase": "^11.2.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.7"
+  }
+}

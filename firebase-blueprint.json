@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "AuditReport": {
+      "title": "Domain Audit Report",
+      "description": "Server-generated 4-pillar live domain audit report with Fix-Pack and revenue-leak telemetry.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "description": "Unique public scorecard identifier",
+          "maxLength": 64,
+          "pattern": "^cp_[a-zA-Z0-9_-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "description": "Normalized audited hostname",
+          "maxLength": 253
+        },
+        "overallScore": {
+          "type": "number",
+          "description": "Weighted 0-100 overall score"
+        },
+        "grade": {
+          "type": "string",
+          "description": "Letter grade A+ through F",
+          "maxLength": 4
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Optional authenticated user UID who ran or claimed the scan",
+          "maxLength": 128
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the report is shareable via public scorecard route"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp of audit execution",
+          "maxLength": 40
+        }
+      },
+      "required": ["shareId", "domain", "overallScore", "grade", "isPublic", "createdAt"]
+    },
+    "MonitoredDomain": {
+      "title": "Monitored Watchlist Domain",
+      "description": "Authenticated user domain watchlist item with competitor benchmark and alert schedule.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the domain watchlist owner",
+          "maxLength": 128
+        },
+        "domain": {
+          "type": "string",
+          "description": "Monitored hostname",
+          "maxLength": 253,
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+        },
+        "targetCompetitor": {
+          "type": "string",
+          "description": "Optional competitor domain for automated battlecard tracking",
+          "maxLength": 253
+        },
+        "alertFrequency": {
+          "type": "string",
+          "description": "Monitoring frequency: daily or weekly",
+          "maxLength": 16,
+          "pattern": "^(daily|weekly)$"
+        },
+        "latestScore": {
+          "type": "number",
+          "description": "Most recent 0-100 audit score"
+        },
+        "latestGrade": {
+          "type": "string",
+          "description": "Most recent letter grade",
+          "maxLength": 4
+        },
+        "latestShareId": {
+          "type": "string",
+          "description": "Most recent audit shareId",
+          "maxLength": 64
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional workspace notes",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "timestamp",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["ownerId", "domain", "alertFrequency", "latestScore", "latestGrade", "createdAt", "updatedAt"]
+    },
+    "PitchLink": {
+      "title": "Agency White-Label Pitch Link",
+      "description": "Custom agency outreach overlay attached to an audit scorecard for prospect closing.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the agency user",
+          "maxLength": 128
+        },
+        "shareId": {
+          "type": "string",
+          "description": "Referenced audit scorecard shareId",
+          "maxLength": 64,
+          "pattern": "^cp_[a-zA-Z0-9_-]+$"
+        },
+        "prospectDomain": {
+          "type": "string",
+          "description": "Audited prospect hostname",
+          "maxLength": 253
+        },
+        "agencyName": {
+          "type": "string",
+          "description": "Agency brand name shown on scorecard banner",
+          "maxLength": 100
+        },
+        "ctaLabel": {
+          "type": "string",
+          "description": "Call-to-action button text",
+          "maxLength": 80
+        },
+        "ctaUrl": {
+          "type": "string",
+          "description": "HTTPS booking or checkout URL",
+          "maxLength": 300,
+          "pattern": "^https://.+$"
+        },
+        "customNote": {
+          "type": "string",
+          "description": "Personalized executive summary note for prospect",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "timestamp",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["ownerId", "shareId", "prospectDomain", "agencyName", "ctaLabel", "ctaUrl", "createdAt"]
+    },
+    "UpgradeIntent": {
+      "title": "Billing Upgrade Intent & Lead Record",
+      "description": "Server-recorded buyer checkout intent, priority Founding Member reservation, or B2B lead.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Buyer work email",
+          "maxLength": 160
+        },
+        "planId": {
+          "type": "string",
+          "description": "Selected pricing tier or lead source",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "description": "Intent lifecycle status",
+          "maxLength": 48
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Optional authenticated user UID",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["email", "status", "createdAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "Verified Webhook Subscription",
+      "description": "Server-owned subscription record updated exclusively by verified Stripe or Lemon Squeezy HMAC webhooks.",
+      "type": "object",
+      "properties": {
+        "gateway": {
+          "type": "string",
+          "description": "stripe or lemonsqueezy",
+          "maxLength": 24
+        },
+        "planId": {
+          "type": "string",
+          "description": "Active subscription tier",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "description": "Subscription status",
+          "maxLength": 32
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Optional linked Firebase Auth UID",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO webhook timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["gateway", "status", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/audits/{shareId}": {
+      "schema": "AuditReport",
+      "description": "Server-written live domain audits, readable by authenticated owner via client SDK and publicly served via Express API"
+    },
+    "/monitored_domains/{domainDocId}": {
+      "schema": "MonitoredDomain",
+      "description": "Authenticated user watchlist domains for ongoing AI-search, SEO, security, and email deliverability tracking"
+    },
+    "/pitch_links/{pitchId}": {
+      "schema": "PitchLink",
+      "description": "Authenticated agency white-label pitch overlays attached to prospect audit scorecards"
+    },
+    "/upgrade_intents/{intentId}": {
+      "schema": "UpgradeIntent",
+      "description": "Server-owned buyer upgrade reservations and B2B leads, owner-readable when signed in"
+    },
+    "/subscriptions/{subId}": {
+      "schema": "SubscriptionRecord",
+      "description": "Server-owned verified billing webhook subscriptions, owner-readable when signed in"
+    }
+  }
+}

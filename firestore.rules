@@ -1,0 +1,185 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection audits/{shareId} (Server-written via Admin SDK) -> fields: shareId: string (<=64), domain: string (<=253), overallScore: number (0..100), grade: string (<=4), ownerId: string (optional, <=128), isPublic: bool, createdAt: string (<=40).
+// 2. Collection monitored_domains/{domainDocId} -> fields: ownerId: string (required, immutable, <=128), domain: string (required, immutable, 3..253), targetCompetitor: string (required, <=253), alertFrequency: string ('daily'|'weekly'), latestScore: number (0..100), latestGrade: string (1..4), latestShareId: string (<=64), notes: string (<=500), createdAt: timestamp (immutable), updatedAt: timestamp.
+// 3. Collection pitch_links/{pitchId} -> fields: ownerId: string (required, immutable, <=128), shareId: string (required, immutable, 4..64), prospectDomain: string (required, 3..253), agencyName: string (required, 2..100), ctaLabel: string (required, 2..80), ctaUrl: string (required, https://, <=300), customNote: string (required, <=500), createdAt: timestamp (immutable).
+// 4. Collection upgrade_intents/{intentId} (Server-written via Admin SDK) -> ownerId: string (optional, <=128), email: string (<=160), status: string (<=48), createdAt: string (<=40).
+// 5. Collection subscriptions/{subId} (Server-written via verified HMAC webhooks) -> ownerId: string (optional, <=128), gateway: string (<=24), status: string (<=32), updatedAt: string (<=40).
+//
+// Access Matrix:
+// - audits/{shareId}: get/list: authenticated owner (resource.data.ownerId == request.auth.uid; public reports served via Express Admin SDK API); create/update/delete: server Admin SDK only (false).
+// - monitored_domains/{domainDocId}: get/list/delete: authenticated owner (resource.data.ownerId == request.auth.uid); create: authenticated owner (request.resource.data.ownerId == request.auth.uid && isValidMonitoredDomain); update: authenticated owner (isValidMonitoredDomain && immutable ownerId, domain, createdAt).
+// - pitch_links/{pitchId}: get/list/delete: authenticated owner (resource.data.ownerId == request.auth.uid; public prospect overlay read via Express Admin SDK API); create: authenticated owner (request.resource.data.ownerId == request.auth.uid && isValidPitchLink); update: authenticated owner (isValidPitchLink && immutable ownerId, shareId, createdAt).
+// - upgrade_intents/{intentId}: get/list: authenticated owner (resource.data.ownerId == request.auth.uid); create/update/delete: server Admin SDK only (false).
+// - subscriptions/{subId}: get/list: authenticated owner (resource.data.ownerId == request.auth.uid); create/update/delete: server Admin SDK only (false).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidDomainString(val) {
+      return val is string
+        && val.size() >= 3
+        && val.size() <= 253
+        && val.matches("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$");
+    }
+
+    function isValidHttpsUrl(url) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 300
+        && url.matches("^https://.+");
+    }
+
+    function isValidMonitoredDomain(data) {
+      return hasRequiredFields(data, [
+          'ownerId',
+          'domain',
+          'targetCompetitor',
+          'alertFrequency',
+          'latestScore',
+          'latestGrade',
+          'latestShareId',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId',
+          'domain',
+          'targetCompetitor',
+          'alertFrequency',
+          'latestScore',
+          'latestGrade',
+          'latestShareId',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && isValidDomainString(data.domain)
+        && data.targetCompetitor is string
+        && data.targetCompetitor.size() <= 253
+        && (data.targetCompetitor.size() == 0 || isValidDomainString(data.targetCompetitor))
+        && data.alertFrequency is string
+        && (data.alertFrequency == 'daily' || data.alertFrequency == 'weekly')
+        && data.latestScore is number
+        && data.latestScore >= 0
+        && data.latestScore <= 100
+        && data.latestGrade is string
+        && data.latestGrade.size() >= 1
+        && data.latestGrade.size() <= 4
+        && data.latestShareId is string
+        && data.latestShareId.size() <= 64
+        && data.notes is string
+        && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPitchLink(data) {
+      return hasRequiredFields(data, [
+          'ownerId',
+          'shareId',
+          'prospectDomain',
+          'agencyName',
+          'ctaLabel',
+          'ctaUrl',
+          'customNote',
+          'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId',
+          'shareId',
+          'prospectDomain',
+          'agencyName',
+          'ctaLabel',
+          'ctaUrl',
+          'customNote',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.shareId is string
+        && data.shareId.size() >= 4
+        && data.shareId.size() <= 64
+        && data.shareId.matches("^cp_[a-zA-Z0-9_-]+$")
+        && isValidDomainString(data.prospectDomain)
+        && data.agencyName is string
+        && data.agencyName.size() >= 2
+        && data.agencyName.size() <= 100
+        && data.ctaLabel is string
+        && data.ctaLabel.size() >= 2
+        && data.ctaLabel.size() <= 80
+        && isValidHttpsUrl(data.ctaUrl)
+        && data.customNote is string
+        && data.customNote.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    match /audits/{shareId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /monitored_domains/{domainDocId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidMonitoredDomain(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'domain', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidMonitoredDomain(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /pitch_links/{pitchId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && isValidPitchLink(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'shareId', 'createdAt'])
+        && isValidPitchLink(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /upgrade_intents/{intentId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /subscriptions/{subId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
