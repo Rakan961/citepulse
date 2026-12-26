@@ -94,11 +94,11 @@ const PLANS = [
 ];
 
 export default function PricingPage({ t, lang, onNavigate }) {
-  const [billingCycle, setBillingCycle] = useState('annual');
+  const [billingCycle, setBillingCycle] = useState('monthly');
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [email, setEmail] = useState('');
   const [companyDomain, setCompanyDomain] = useState('');
-  const [gateway, setGateway] = useState('stripe');
+  const [gateway, setGateway] = useState('paypal');
   const [submitting, setSubmitting] = useState(false);
   const [checkoutResult, setCheckoutResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -147,7 +147,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
   return (
     <div className="section-block">
       <div style={{ maxWidth: '760px', marginBottom: '2rem' }}>
-        <div className="hero-kicker">TRANSPARENT SAAS &amp; AGENCY TIERS</div>
+        <div className="hero-kicker">INSTANT PAYPAL ACTIVATION · TRANSPARENT SAAS &amp; AGENCY TIERS</div>
         <h1 className="hero-heading" style={{ fontSize: '2.35rem' }}>
           {t.pricingHeading}
         </h1>
@@ -161,7 +161,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
           className="btn btn-outline"
           onClick={() => setBillingCycle((prev) => (prev === 'annual' ? 'monthly' : 'annual'))}
         >
-          {billingCycle === 'annual' ? `✓ ${t.annualBilling}` : t.monthlyBilling} —{' '}
+          {billingCycle === 'annual' ? `✓ ${t.annualBilling}` : `✓ ${t.monthlyBilling}`} —{' '}
           <span style={{ color: 'var(--accent-teal)' }}>
             {billingCycle === 'annual' ? t.monthlyBilling : t.annualBilling}
           </span>
@@ -208,6 +208,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
                   className={`btn ${plan.featured ? 'btn-primary' : 'btn-dark'}`}
                   onClick={() => {
                     setSelectedPlan(plan);
+                    setGateway('paypal');
                     setCheckoutResult(null);
                     setErrorMsg('');
                     if (auth.currentUser?.email && !email) {
@@ -215,7 +216,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
                     }
                   }}
                 >
-                  {t.choosePlan} →
+                  {t.choosePlan} (PayPal) →
                 </button>
               )}
             </div>
@@ -240,8 +241,8 @@ export default function PricingPage({ t, lang, onNavigate }) {
             </div>
             <h3 style={{ margin: '0 0 0.3rem', fontSize: '1.35rem' }}>
               {isAr
-                ? 'العضوية السنوية التأسيسية للوكالات — $499/سنة كاملة (بدلاً من $2,388)'
-                : 'Founding Agency Annual Pass — $499/yr Flat (Save $1,889 off Monthly Agency Rate)'}
+                ? 'العضوية السنوية التأسيسية للوكالات — $499/سنة كاملة عبر PayPal (بدلاً من $2,388)'
+                : 'Founding Agency Annual Pass — $499/yr Flat via PayPal (Save $1,889 off Monthly Rate)'}
             </h3>
             <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.92rem' }}>
               {isAr
@@ -258,16 +259,17 @@ export default function PricingPage({ t, lang, onNavigate }) {
                 nameEn: 'Founding Agency Annual Pass ($499/yr)',
                 nameAr: 'العضوية السنوية التأسيسية للوكالات ($499/سنة)'
               });
+              setGateway('paypal');
               setCheckoutResult(null);
               setErrorMsg('');
             }}
           >
-            Claim Founding Pass ($499/yr) →
+            Pay $499/yr via PayPal →
           </button>
         </div>
       </section>
 
-      {/* Checkout / Founding Reservation Modal */}
+      {/* Checkout Modal */}
       {selectedPlan && (
         <div className="modal-backdrop" onClick={() => setSelectedPlan(null)}>
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
@@ -279,22 +281,45 @@ export default function PricingPage({ t, lang, onNavigate }) {
                 <div className="alert-banner alert-success" style={{ marginTop: 0 }}>
                   {checkoutResult.message}
                 </div>
-                <p style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)', marginTop: '0.85rem' }}>
-                  Reference ID: <code>{checkoutResult.intentId}</code> · Quoted Amount:{' '}
+                <p style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)', marginTop: '0.85rem' }}>
+                  Order Reference: <code>{checkoutResult.intentId}</code> · Amount Due:{' '}
                   <strong>${checkoutResult.quotedAmountUsd} USD</strong>
+                  <br />
+                  <span style={{ fontSize: '0.8rem' }}>
+                    {isAr
+                      ? 'اضغط الزر أدناه لإتمام الدفع المباشر عبر PayPal (يُرجى إضافة بريدك أو رقم الطلب في ملاحظة PayPal للتفعيل الفوري):'
+                      : 'Click below to complete your instant payment on PayPal (include your work email or Order ID in the PayPal note):'}
+                  </span>
                 </p>
-                <button type="button" className="btn btn-dark" onClick={() => setSelectedPlan(null)}>
-                  Done
-                </button>
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+                  {checkoutResult.checkoutUrl && (
+                    <a
+                      id="paypal-pay-now-link"
+                      href={checkoutResult.checkoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                    >
+                      {isAr
+                        ? `إتمام دفع $${checkoutResult.quotedAmountUsd} USD عبر PayPal ↗`
+                        : `Pay $${checkoutResult.quotedAmountUsd} USD on PayPal Now ↗`}
+                    </a>
+                  )}
+                  <button type="button" className="btn btn-outline" onClick={() => setSelectedPlan(null)}>
+                    {isAr ? 'إغلاق' : 'Close'}
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleCheckoutSubmit}>
                 <p style={{ fontSize: '0.9rem', color: 'var(--ink-secondary)', marginTop: 0 }}>
-                  Enter your work email and primary domain to proceed to checkout or lock in your Founding Member pricing reservation:
+                  {isAr
+                    ? 'أدخل بريدك الإلكتروني ونطاق شركتك لتسجيل اشتراكك والانتقال لصفحة الدفع الفوري عبر PayPal:'
+                    : 'Enter your work email and primary domain to register your account order and pay instantly via PayPal:'}
                 </p>
                 <div style={{ marginBottom: '0.85rem' }}>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>
-                    Work Email *
+                    {isAr ? 'البريد الإلكتروني للعمل *' : 'Work Email *'}
                   </label>
                   <input
                     id="upgrade-intent-email-input"
@@ -308,7 +333,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
                 </div>
                 <div style={{ marginBottom: '0.85rem' }}>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>
-                    Primary Company or Agency Domain
+                    {isAr ? 'نطاق الشركة أو الوكالة' : 'Primary Company or Agency Domain'}
                   </label>
                   <input
                     type="text"
@@ -320,17 +345,20 @@ export default function PricingPage({ t, lang, onNavigate }) {
                 </div>
                 <div style={{ marginBottom: '1.1rem' }}>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>
-                    Preferred Billing Gateway
+                    {isAr ? 'وسيلة الدفع' : 'Payment Method'}
                   </label>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    {['stripe', 'lemonsqueezy'].map((gw) => (
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    {[
+                      ['paypal', 'PayPal (Instant Live)'],
+                      ['stripe', 'Card / Invoice Request']
+                    ].map(([gw, label]) => (
                       <button
                         key={gw}
                         type="button"
                         className={`btn btn-sm ${gateway === gw ? 'btn-dark' : 'btn-outline'}`}
                         onClick={() => setGateway(gw)}
                       >
-                        {gw === 'stripe' ? 'Stripe Checkout' : 'Lemon Squeezy (Global Tax/MoR)'}
+                        {label}
                       </button>
                     ))}
                   </div>
@@ -340,7 +368,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                   <button type="button" className="btn btn-outline" onClick={() => setSelectedPlan(null)}>
-                    Cancel
+                    {isAr ? 'إلغاء' : 'Cancel'}
                   </button>
                   <button
                     id="upgrade-intent-submit-btn"
@@ -348,7 +376,11 @@ export default function PricingPage({ t, lang, onNavigate }) {
                     className="btn btn-primary"
                     disabled={submitting}
                   >
-                    {submitting ? 'Processing…' : 'Continue to Activation →'}
+                    {submitting
+                      ? 'Processing…'
+                      : isAr
+                        ? 'متابعة للدفع عبر PayPal ←'
+                        : 'Continue to PayPal Checkout →'}
                   </button>
                 </div>
               </form>

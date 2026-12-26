@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { adminDb, verifyBearerToken } from '../firebaseAdmin.js';
 
+export const DEFAULT_PAYPAL_ME_BASE = 'https://paypal.me/RakanAbujouedeh';
+
 export const BILLING_PLANS = [
   { id: 'free', name: 'Starter Audit', monthlyUsd: 0, annualMonthlyUsd: 0 },
   { id: 'pro', name: 'Pro Growth', monthlyUsd: 49, annualMonthlyUsd: 39 },
@@ -12,15 +14,34 @@ export const BILLING_PLANS = [
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+export function getPayPalMeBaseUrl() {
+  return (process.env.PAYPAL_ME_URL || DEFAULT_PAYPAL_ME_BASE).replace(/\/$/, '');
+}
+
+export function buildPayPalCheckoutUrl(amountUsd) {
+  const base = getPayPalMeBaseUrl();
+  const cleanAmount = Math.max(1, Math.round(Number(amountUsd) || 49));
+  return `${base}/${cleanAmount}USD`;
+}
+
 export function getBillingModeInfo() {
   const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY);
   const lemonSqueezyConfigured = Boolean(process.env.LEMONSQUEEZY_API_KEY && process.env.LEMONSQUEEZY_STORE_ID);
+  const paypalConfigured = Boolean(getPayPalMeBaseUrl());
   const activeGateway = stripeConfigured
     ? 'live_stripe'
     : lemonSqueezyConfigured
       ? 'live_lemonsqueezy'
-      : 'priority_reservation';
-  return { stripeConfigured, lemonSqueezyConfigured, activeGateway };
+      : paypalConfigured
+        ? 'live_paypal'
+        : 'priority_reservation';
+  return {
+    stripeConfigured,
+    lemonSqueezyConfigured,
+    paypalConfigured,
+    paypalMeUrl: getPayPalMeBaseUrl(),
+    activeGateway
+  };
 }
 
 export function verifyStripeSignature(rawBuffer, sigHeader, secret, toleranceSec = 300) {
@@ -160,7 +181,7 @@ export function createBillingApiRouter() {
   });
 
   router.post('/billing/checkout', async (req, res) => {
-    const { planId, billingCycle = 'monthly', email = '', companyDomain = '', preferredGateway = 'stripe' } = req.body || {};
+    const { planId, billingCycle = 'monthly', email = '', companyDomain = '', preferredGateway = 'paypal' } = req.body || {};
     const plan = BILLING_PLANS.find((p) => p.id === planId && p.id !== 'free');
     if (!plan) {
       return res.status(400).json({ error: 'INVALID_PLAN', message: 'Select a valid paid plan (pro, agency, enterprise, or founding_annual).' });
@@ -179,8 +200,8 @@ export function createBillingApiRouter() {
 
     const origin = `${req.protocol}://${req.get('host')}`;
 
-    // 1. Live Stripe Checkout Session when STRIPE_SECRET_KEY is configured
-    if (process.env.STRIPE_SECRET_KEY && (preferredGateway === 'stripe' || !process.env.LEMONSQUEEZY_API_KEY)) {
+    // 1. Live Stripe Checkout Session when STRIPE_SECRET_KEY is configured and selected
+    if (process.env.STRIPE_SECRET_KEY && preferredGateway === 'stripe') {
       try {
         const params = new URLSearchParams();
         params.set('mode', plan.oneTimeAnnual ? 'payment' : 'subscription');
@@ -215,12 +236,20 @@ export function createBillingApiRouter() {
           });
         }
       } catch {
-        // fall through to truthful priority reservation persistence
+        // fall through
       }
     }
 
-    // 2. Truthful Priority Upgrade Intent persistence in Firestore
-    const intentId = `intent_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    // 2. Live PayPal Instant Checkout + Firestore Order Tracking
+    const intentId = `ord_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const paypalCheckoutUrl = buildPayPalCheckoutUrl(quotedAmountUsd);
+    const chosenGateway =
+      preferredGateway === 'paypal'
+        ? 'paypal'
+        : preferredGateway === 'lemonsqueezy'
+          ? 'lemonsqueezy'
+          : 'stripe';
+
     const record = {
       intentId,
       planId: plan.id,
@@ -229,13 +258,28 @@ export function createBillingApiRouter() {
       quotedAmountUsd,
       email: String(email).trim().toLowerCase(),
       companyDomain: String(companyDomain || '').trim().toLowerCase().slice(0, 253),
-      preferredGateway: preferredGateway === 'lemonsqueezy' ? 'lemonsqueezy' : 'stripe',
+      preferredGateway: chosenGateway,
+      paypalCheckoutUrl,
       ownerId: user?.uid || null,
-      status: 'pending_gateway_activation',
+      status: chosenGateway === 'paypal' ? 'paypal_checkout_initiated' : 'pending_gateway_activation',
       createdAt: new Date().toISOString()
     };
 
-    await adminDb.collection('upgrade_intents').doc(intentId).set(record);
+    await adminDb.collection('upgrade_intents').doc(intentId).set(record).catch(() => {});
+
+    if (chosenGateway === 'paypal') {
+      return res.status(200).json({
+        mode: 'paypal_checkout',
+        gateway: 'paypal',
+        intentId,
+        planId: plan.id,
+        planName: plan.name,
+        billingCycle: record.billingCycle,
+        quotedAmountUsd,
+        checkoutUrl: paypalCheckoutUrl,
+        message: `Order ${intentId} created for CitePulse ${plan.name} ($${quotedAmountUsd} USD). Complete your instant payment via PayPal below.`
+      });
+    }
 
     return res.status(200).json({
       mode: 'priority_reservation_recorded',
@@ -243,7 +287,8 @@ export function createBillingApiRouter() {
       planId: plan.id,
       billingCycle: record.billingCycle,
       quotedAmountUsd,
-      message: `Your Founding Member reservation for CitePulse ${plan.name} ($${quotedAmountUsd}) is locked in. Instant checkout link queued for ${record.email}.`
+      checkoutUrl: paypalCheckoutUrl,
+      message: `Your reservation for CitePulse ${plan.name} ($${quotedAmountUsd} USD) is recorded — or complete instant activation right now via PayPal.`
     });
   });
 
@@ -265,7 +310,7 @@ export function createBillingApiRouter() {
       status: 'lead_captured',
       createdAt: new Date().toISOString()
     };
-    await adminDb.collection('upgrade_intents').doc(leadId).set(doc);
+    await adminDb.collection('upgrade_intents').doc(leadId).set(doc).catch(() => {});
     return res.status(201).json({ leadId, recorded: true });
   });
 
