@@ -46,6 +46,9 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
   }, [report, visitors, dealValue, cvr]);
 
   if (!report) return null;
+  if (Object.values(report.pillars || {}).some(p => p.checks.some(c => /HTTP (0|Unreachable)\b/.test(c.value)))) {
+    return <p role="alert">{lang === 'ar' ? 'فحص سابق غير مكتمل. أعد الفحص قبل استخدام الدرجة.' : 'Incomplete historical report. Scan again before using this score.'}</p>;
+  }
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const shareFullUrl = `${origin}/r/${report.shareId}${lang === 'ar' ? '?lang=ar' : ''}`;
@@ -158,8 +161,9 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
               {report.domain}
             </h2>
             <div style={{ fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
-              {report.normalizedUrl} · {report.totalChecks} signals audited in {report.durationMs}ms
+              {report.normalizedUrl} · {report.totalChecks - (report.unknownChecks || 0)} signals assessed in {report.durationMs}ms
             </div>
+            {!!report.unknownChecks && <p role="status">{lang === 'ar' ? 'درجة جزئية. عدد الفحوص المستبعدة لغياب الرد' : 'Partial score. No response, checks excluded'} ({report.unknownChecks})</p>}
             <div className="stat-badges">
               <span className="status-tag status-pass">
                 ✓ {report.passedChecks} {t.checksPassed}
@@ -228,7 +232,7 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
                 />
               </div>
               <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginTop: '0.45rem' }}>
-                {pillar.checks.filter((c) => c.status === 'pass').length}/{pillar.checks.length} {t.checksPassed}
+                {pillar.checks.filter((c) => c.status === 'pass').length}/{pillar.checks.filter(c => c.status !== 'unknown').length} {t.checksPassed}
               </div>
             </div>
           ))}
@@ -386,8 +390,8 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
 
       {/* Interactive Dollar Revenue-Leak & ROI Calculator */}
       <section className="surface-panel" style={{ marginTop: '1.5rem' }}>
-        <h3 style={{ margin: '0 0 0.3rem' }}>{t.roiTitle}</h3>
-        <p style={{ margin: '0 0 1.4rem', fontSize: '0.92rem', color: 'var(--ink-secondary)' }}>{t.roiSub}</p>
+        <h3 style={{ margin: '0 0 0.3rem' }}>{lang === 'ar' ? 'محاكاة مالية افتراضية' : 'Hypothetical revenue scenario'}</h3>
+        <p style={{ margin: '0 0 1.4rem', fontSize: '0.92rem', color: 'var(--ink-secondary)' }}>{lang === 'ar' ? 'قيم البداية أمثلة، ولا نقرأ حساباتك. النتائج ليست خسائر مقاسة أو وعداً باسترداد إيرادات.' : 'Starting values are examples. We do not read your accounts. Results are neither measured losses nor promised returns.'}</p>
 
         <div className="roi-grid">
           <div>
@@ -445,14 +449,13 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
 
           <div className="roi-readout">
             <div style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', opacity: 0.8 }}>
-              {t.annualRecoverable}
+              {lang === 'ar' ? 'سيناريو سنوي افتراضي' : 'Illustrative annual scenario'}
             </div>
             <div id="roi-annual-recoverable-output" className="roi-big-figure">
               ${liveRoi.annualRecoverable.toLocaleString('en-US')}/yr
             </div>
             <div style={{ fontSize: '0.92rem', marginBottom: '1rem' }}>
-              {t.monthlyLeak}: <strong>${liveRoi.monthlyLost.toLocaleString('en-US')}/mo</strong> · {t.planRoiMultiple}:{' '}
-              <strong>{liveRoi.roiMultiple}x</strong>
+              {lang === 'ar' ? 'مثال شهري' : 'Monthly example'}: <strong>${liveRoi.monthlyLost.toLocaleString('en-US')}/mo</strong>
             </div>
             <div className="roi-split-row">
               <div>
@@ -552,7 +555,7 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
                   <td>
                     <span
                       className={`status-tag ${
-                        chk.status === 'pass' ? 'status-pass' : chk.status === 'warn' ? 'status-warn' : 'status-fail'
+                        chk.status === 'pass' ? 'status-pass' : chk.status !== 'fail' ? 'status-warn' : 'status-fail'
                       }`}
                     >
                       {chk.status.toUpperCase()}
@@ -591,8 +594,8 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
           <div style={{ maxWidth: '680px' }}>
             <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5eead4', letterSpacing: '0.06em' }}>
               {lang === 'ar'
-                ? 'عرض التفعيل الفوري للوكالات والشركات · الدفع متاح عبر PAYPAL'
-                : 'AGENCY WHITE-LABEL & PRO MONITORING · INSTANT PAYPAL ACTIVATION'}
+                ? 'عرض الباقات للوكالات والشركات · الدفع متاح عبر PAYPAL'
+                : 'AGENCY WHITE-LABEL & PRO MONITORING · PAYPAL · MANUAL CONFIRMATION'}
             </div>
             <h3 style={{ margin: '0.35rem 0 0.45rem', fontSize: '1.32rem', color: '#ffffff' }}>
               {lang === 'ar'
@@ -610,7 +613,7 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
               href={lang === 'ar' ? '/pricing?lang=ar' : '/pricing'}
               className="btn btn-primary"
             >
-              {lang === 'ar' ? 'تفعيل باقة الوكالات أو Pro عبر PayPal ←' : 'Activate Pro ($49) or Agency Pass →'}
+              {lang === 'ar' ? 'عرض باقة الوكالات أو Pro عبر PayPal ←' : 'View Pro ($49) or Agency Pass →'}
             </a>
             <a
               href={lang === 'ar' ? '/workspace?lang=ar' : '/workspace'}

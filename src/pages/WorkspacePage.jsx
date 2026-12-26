@@ -28,6 +28,16 @@ export default function WorkspacePage({ t, onNavigate }) {
   const [authError, setAuthError] = useState('');
   const [isEmbeddedIframe, setIsEmbeddedIframe] = useState(false);
 
+  const [terms,setTerms]=useState([]);
+  const [clock,setClock]=useState(Date.now);
+  useEffect(()=>{
+    setTerms([]);
+    if (!user) return;
+    const timer=setInterval(()=>setClock(Date.now()),30000);
+    const stop=onSnapshot(query(collection(db,'subscriptions'),where('ownerId','==',user.uid)),
+      snap=>setTerms(snap.docs.map(d=>d.data())),()=>setTerms([]));
+    return ()=>{clearInterval(timer);stop();};
+  },[user]);
   const [domains, setDomains] = useState([]);
   const [pitchLinks, setPitchLinks] = useState([]);
 
@@ -265,6 +275,8 @@ export default function WorkspacePage({ t, onNavigate }) {
           >
             <div>
               <strong>{user.displayName || user.email}</strong>
+              {terms.filter(x=>x.ownerId===user.uid && x.gateway==='paypal' && x.status==='active' && Date.parse(x.expiresAt)>clock).map(x=>
+                <div key={x.planId+x.updatedAt}>{x.planId} &middot; {document.documentElement.lang.startsWith('ar')?'\u062d\u062a\u0649':'Valid until'} {new Date(x.expiresAt).toLocaleString()}</div>)}
               <div style={{ fontSize: '0.83rem', color: 'var(--ink-muted)' }}>{user.email}</div>
             </div>
             <button type="button" className="btn btn-outline btn-sm" onClick={signOutUser}>

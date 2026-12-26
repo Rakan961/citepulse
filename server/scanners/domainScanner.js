@@ -1,3 +1,4 @@
+import { applyCoverage, requireHome } from './coverage.js';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import tls from 'node:tls';
@@ -345,6 +346,7 @@ export function calculateRevenueImpact({
     monthlyLostPipelineUsd > 0 ? Math.max(1, Math.min(365, Math.ceil((planPrice / monthlyLostPipelineUsd) * 30))) : 30;
 
   return {
+    hypothetical: true,
     monthlyVisitors: visitors,
     monthlyOutboundEmails: outbound,
     avgDealValue: dealVal,
@@ -618,6 +620,7 @@ export async function runLiveDomainScan(options = {}) {
     inspectEmailDns(validated.hostname, options.dkimSelector)
   ]);
 
+  requireHome(homeRes);
   const html = homeRes.body || '';
   const $ = cheerio.load(html || '<html></html>');
   const headers = Object.fromEntries(
@@ -1273,6 +1276,8 @@ export async function runLiveDomainScan(options = {}) {
     )
   ];
 
+  applyCoverage([...geoChecks, ...seoChecks, ...securityChecks],
+    { robotsRes, llmsRes, llmsFullRes, sitemapRes, securityTxtRes });
   const scorePillar = (checks) => {
     const earned = checks.reduce((s, c) => s + c.points, 0);
     const max = checks.reduce((s, c) => s + c.maxPoints, 0);
@@ -1323,7 +1328,7 @@ export async function runLiveDomainScan(options = {}) {
   };
 
   const topPriorities = allChecks
-    .filter((c) => c.status !== 'pass')
+    .filter((c) => ['warn', 'fail'].includes(c.status))
     .sort((a, b) => (b.maxPoints - b.points) - (a.maxPoints - a.points))
     .slice(0, 6)
     .map((c) => ({
@@ -1391,13 +1396,14 @@ export async function runLiveDomainScan(options = {}) {
     passedChecks,
     warningChecks,
     failedChecks,
-    aiCrawlerMatrix,
+    unknownChecks: allChecks.filter(c => c.status === 'unknown').length,
+    aiCrawlerMatrix: robotsRes.statusCode ? aiCrawlerMatrix : [],
     revenueImpact,
     fixPack,
     topPriorities
   };
 
-  scanCache.set(cacheKey, { timestamp: Date.now(), report });
+  if (!report.unknownChecks) scanCache.set(cacheKey, { timestamp: Date.now(), report });
   if (scanCache.size > 250) {
     const oldestKey = scanCache.keys().next().value;
     scanCache.delete(oldestKey);

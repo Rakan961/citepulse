@@ -147,7 +147,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
   return (
     <div className="section-block">
       <div style={{ maxWidth: '760px', marginBottom: '2rem' }}>
-        <div className="hero-kicker">INSTANT PAYPAL ACTIVATION · TRANSPARENT SAAS &amp; AGENCY TIERS</div>
+        <div className="hero-kicker">PAYPAL · MANUAL CONFIRMATION · TRANSPARENT SAAS &amp; AGENCY TIERS</div>
         <h1 className="hero-heading" style={{ fontSize: '2.35rem' }}>
           {t.pricingHeading}
         </h1>
@@ -287,8 +287,8 @@ export default function PricingPage({ t, lang, onNavigate }) {
                   <br />
                   <span style={{ fontSize: '0.8rem' }}>
                     {isAr
-                      ? 'اضغط الزر أدناه لإتمام الدفع المباشر عبر PayPal (يُرجى إضافة بريدك أو رقم الطلب في ملاحظة PayPal للتفعيل الفوري):'
-                      : 'Click below to complete your instant payment on PayPal (include your work email or Order ID in the PayPal note):'}
+                      ? 'ضع رقم الطلب في ملاحظة الدفع. الدفعة لمرة واحدة والتفعيل بعد مراجعة التحصيل يدوياً.'
+                      : 'Include the order ID in the PayPal note. One-time payment. Activation requires manual verification.'}
                   </span>
                 </p>
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '1rem' }}>
@@ -349,7 +349,7 @@ export default function PricingPage({ t, lang, onNavigate }) {
                   </label>
                   <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                     {[
-                      ['paypal', 'PayPal (Instant Live)'],
+                      ['paypal', 'PayPal'],
                       ['stripe', 'Card / Invoice Request']
                     ].map(([gw, label]) => (
                       <button

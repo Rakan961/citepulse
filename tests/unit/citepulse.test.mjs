@@ -130,7 +130,16 @@ test('Express HTTP API, PayPal checkout endpoint, & SSR SEO routes pass full int
     assert.equal(health.status, 'ok');
     assert.equal(health.billingMode, 'live_paypal');
 
-    const checkoutRes = await fetch(`${base}/api/billing/checkout`, {
+    const {adminDb}=await import('../../server/firebaseAdmin.js');
+    const original=adminDb.collection;
+    let saved;
+    adminDb.collection = name => {
+      assert.equal(name,'upgrade_intents');
+      return {doc: id=>({set: async record=>{assert.equal(record.intentId,id);saved=record}})};
+    };
+    let checkoutRes;
+    try {
+      checkoutRes = await fetch(`${base}/api/billing/checkout`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -141,6 +150,8 @@ test('Express HTTP API, PayPal checkout endpoint, & SSR SEO routes pass full int
         preferredGateway: 'paypal'
       })
     });
+    } finally { adminDb.collection=original; }
+    assert.equal(saved.status,'paypal_checkout_initiated');
     assert.equal(checkoutRes.status, 200);
     const checkoutData = await checkoutRes.json();
     assert.equal(checkoutData.mode, 'paypal_checkout');

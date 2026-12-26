@@ -265,11 +265,17 @@ export function createBillingApiRouter() {
       createdAt: new Date().toISOString()
     };
 
-    await adminDb.collection('upgrade_intents').doc(intentId).set(record).catch(() => {});
+    try {
+      await adminDb.collection('upgrade_intents').doc(intentId).set(record);
+    } catch {
+      return res.status(503).json({ error: 'ORDER_UNSAVED', message: 'Order not saved. Please retry later.' });
+    }
 
     if (chosenGateway === 'paypal') {
       return res.status(200).json({
         mode: 'paypal_checkout',
+        paymentVerified: false,
+        subscriptionActive: false,
         gateway: 'paypal',
         intentId,
         planId: plan.id,
@@ -277,7 +283,7 @@ export function createBillingApiRouter() {
         billingCycle: record.billingCycle,
         quotedAmountUsd,
         checkoutUrl: paypalCheckoutUrl,
-        message: `Order ${intentId} created for CitePulse ${plan.name} ($${quotedAmountUsd} USD). Complete your instant payment via PayPal below.`
+        message: `Order ${intentId} created for CitePulse ${plan.name} ($${quotedAmountUsd} USD). Awaiting payment and manual confirmation.`
       });
     }
 
@@ -288,7 +294,7 @@ export function createBillingApiRouter() {
       billingCycle: record.billingCycle,
       quotedAmountUsd,
       checkoutUrl: paypalCheckoutUrl,
-      message: `Your reservation for CitePulse ${plan.name} ($${quotedAmountUsd} USD) is recorded — or complete instant activation right now via PayPal.`
+      message: `Your reservation for CitePulse ${plan.name} ($${quotedAmountUsd} USD) is recorded — or pay for manual verification right now via PayPal.`
     });
   });
 
