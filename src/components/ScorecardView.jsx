@@ -569,6 +569,60 @@ export default function ScorecardView({ report, t, lang, onSaveWatchlist, saving
         </div>
       </section>
 
+      {/* High-Converting Inline Agency & Pro Upgrade Callout on Every Public Scorecard */}
+      <section
+        className="surface-panel no-print"
+        style={{
+          marginTop: '1.5rem',
+          background: 'var(--ink-primary)',
+          color: '#ffffff',
+          border: '2px solid var(--accent-teal)'
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '1.25rem'
+          }}
+        >
+          <div style={{ maxWidth: '680px' }}>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5eead4', letterSpacing: '0.06em' }}>
+              {lang === 'ar'
+                ? 'عرض التفعيل الفوري للوكالات والشركات · الدفع متاح عبر PAYPAL'
+                : 'AGENCY WHITE-LABEL & PRO MONITORING · INSTANT PAYPAL ACTIVATION'}
+            </div>
+            <h3 style={{ margin: '0.35rem 0 0.45rem', fontSize: '1.32rem', color: '#ffffff' }}>
+              {lang === 'ar'
+                ? 'هل تدير وكالة تسويق أو شركة؟ أرسل تقارير فحص كهذا التقرير باسم وكالتك وزر حجز اجتماعك'
+                : 'Run an SEO or Growth Agency? Send Live 52-Point Scorecards Branded With Your Agency CTA'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: 'rgba(255,255,255,0.82)' }}>
+              {lang === 'ar'
+                ? 'ابدأ بمراقبة 5 نطاقات بـ $49 شهرياً، أو احجز العضوية السنوية التأسيسية للوكالات (50 نطاقاً + روابط عروض عملاء بالعلامة البيضاء غير محدودة) بـ $499 للسنة كاملة بدلاً من $2,388.'
+                : 'Start monitoring 5 domains on Pro ($49/mo), or lock in the Founding Agency Annual Pass (50 client domains + unlimited White-Label Prospect Pitch Links) for $499/yr flat instead of $2,388.'}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <a
+              href={lang === 'ar' ? '/pricing?lang=ar' : '/pricing'}
+              className="btn btn-primary"
+            >
+              {lang === 'ar' ? 'تفعيل باقة الوكالات أو Pro عبر PayPal ←' : 'Activate Pro ($49) or Agency Pass →'}
+            </a>
+            <a
+              href={lang === 'ar' ? '/workspace?lang=ar' : '/workspace'}
+              className="btn btn-outline"
+              style={{ background: 'transparent', color: '#ffffff', borderColor: 'rgba(255,255,255,0.35)' }}
+            >
+              {lang === 'ar' ? 'تجربة مساحة الوكالات' : 'Try Agency Workspace'}
+            </a>
+          </div>
+        </div>
+      </section>
+
       {/* SVG Trust Badge Modal */}
       {showBadgeModal && (
         <div className="modal-backdrop" onClick={() => setShowBadgeModal(false)}>
