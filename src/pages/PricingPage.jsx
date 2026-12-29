@@ -287,8 +287,8 @@ export default function PricingPage({ t, lang, onNavigate }) {
                   <br />
                   <span style={{ fontSize: '0.8rem' }}>
                     {isAr
-                      ? 'ضع رقم الطلب في ملاحظة الدفع. الدفعة لمرة واحدة والتفعيل بعد مراجعة التحصيل يدوياً.'
-                      : 'Include the order ID in the PayPal note. One-time payment. Activation requires manual verification.'}
+                      ? 'ضع رقم الطلب في ملاحظة الدفع، وتأكد من تسجيل الدخول في "مساحة العمل" بنفس هذا البريد الإلكتروني ليتم تفعيل باقتك فور مراجعة التحصيل يدوياً.'
+                      : 'Include the order ID in the PayPal note, and sign in to Workspace with this same email so your subscription activates upon manual verification.'}
                   </span>
                 </p>
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '1rem' }}>
@@ -305,6 +305,16 @@ export default function PricingPage({ t, lang, onNavigate }) {
                         : `Pay $${checkoutResult.quotedAmountUsd} USD on PayPal Now ↗`}
                     </a>
                   )}
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => {
+                      setSelectedPlan(null);
+                      onNavigate('/workspace');
+                    }}
+                  >
+                    {isAr ? 'فتح مساحة العمل' : 'Open Workspace'}
+                  </button>
                   <button type="button" className="btn btn-outline" onClick={() => setSelectedPlan(null)}>
                     {isAr ? 'إغلاق' : 'Close'}
                   </button>

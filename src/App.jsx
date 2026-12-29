@@ -14,6 +14,7 @@ import ScorecardView from './components/ScorecardView.jsx';
 import BattlecardView from './components/BattlecardView.jsx';
 import PricingPage from './pages/PricingPage.jsx';
 import WorkspacePage from './pages/WorkspacePage.jsx';
+import OwnerDashboard from './pages/OwnerDashboard.jsx';
 import { LaunchKitPage, SolutionDetailPage, SolutionsDirectoryPage } from './pages/SolutionsAndLaunchPages.jsx';
 
 const PRESET_DOMAINS = ['stripe.com', 'cloudflare.com', 'emirates.com'];
@@ -82,9 +83,14 @@ export default function App() {
       if (!shareId) return;
       const params = new URLSearchParams(searchQuery);
       const pitch = params.get('pitch');
+      const preview = params.get('preview');
+      const qs = new URLSearchParams();
+      if (pitch) qs.set('pitch', pitch);
+      if (preview) qs.set('preview', preview);
+      const qsStr = qs.toString() ? `?${qs.toString()}` : '';
       setLoadingScan(true);
       setScanError('');
-      fetch(`/api/reports/${encodeURIComponent(shareId)}${pitch ? `?pitch=${encodeURIComponent(pitch)}` : ''}`)
+      fetch(`/api/reports/${encodeURIComponent(shareId)}${qsStr}`)
         .then(async (res) => {
           const data = await res.json();
           if (!res.ok) throw new Error(data.message || 'Scorecard not found.');
@@ -254,6 +260,9 @@ export default function App() {
   };
 
   const renderMainView = () => {
+    if (pathname === '/owner') {
+      return <OwnerDashboard lang={lang} />;
+    }
     if (pathname === '/pricing') {
       return <PricingPage t={t} lang={lang} onNavigate={navigate} />;
     }

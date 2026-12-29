@@ -78,6 +78,7 @@ export function generateSelfRobotsTxt(origin) {
   return [
     'User-agent: *',
     'Allow: /',
+    'Disallow: /owner',
     'Disallow: /api/webhooks/',
     '',
     'User-agent: GPTBot',

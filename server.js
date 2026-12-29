@@ -4,7 +4,15 @@ import { fileURLToPath } from 'node:url';
 import compression from 'compression';
 import express from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb, requireAuth, verifyBearerToken } from './server/firebaseAdmin.js';
+import { adminAuth, adminDb, requireAuth, verifyBearerToken } from './server/firebaseAdmin.js';
+import { recordPayment } from './server/billing/manualPayPal.mjs';
+import {
+  buildOwnerSummary,
+  isLikelyAutomatedBot,
+  requireOwner,
+  trackDailyStat,
+  trackReportOpen
+} from './server/ownerTelemetry.js';
 import { SOLUTIONS_CATALOG, getSolutionBySlug } from './server/data/solutionsCatalog.js';
 import { renderLaunchKitForOrigin } from './server/data/gtmCatalog.js';
 import { TargetValidationError, createIpRateLimiter } from './server/security/ssrfGuard.js';
@@ -124,6 +132,7 @@ export function createApp() {
       await adminDb.collection('audits').doc(report.shareId).set(persisted).catch((err) => {
         console.warn('Firestore audit save warning:', err.message);
       });
+      trackDailyStat('scans', 1);
       return res.status(200).json(persisted);
     } catch (err) {
       if (err instanceof TargetValidationError || err?.status) {
@@ -149,6 +158,7 @@ export function createApp() {
         recentMemoryReports.set(rep.shareId, doc);
         adminDb.collection('audits').doc(rep.shareId).set(doc).catch(() => {});
       }
+      trackDailyStat('scans', 2);
       return res.status(200).json(comparison);
     } catch (err) {
       if (err instanceof TargetValidationError || err?.status) {
@@ -165,22 +175,47 @@ export function createApp() {
   });
 
   // Public Reports & Viral PLG Assets
+  function hasLegacyIncompleteHttpCheck(report) {
+    if (!report || !report.pillars) return false;
+    return Object.values(report.pillars).some((p) =>
+      (p.checks || []).some((c) => /HTTP (0|Unreachable)\b/.test(String(c.value || '')))
+    );
+  }
+
   async function loadReportByShareId(shareId) {
     if (!shareId || typeof shareId !== 'string') return null;
-    if (recentMemoryReports.has(shareId)) {
-      return recentMemoryReports.get(shareId);
-    }
-    try {
-      const snap = await adminDb.collection('audits').doc(shareId).get();
-      if (snap.exists) {
-        const data = snap.data();
-        recentMemoryReports.set(shareId, data);
-        return data;
+    let existing = recentMemoryReports.get(shareId) || null;
+    if (!existing) {
+      try {
+        const snap = await adminDb.collection('audits').doc(shareId).get();
+        if (snap.exists) {
+          existing = snap.data();
+          recentMemoryReports.set(shareId, existing);
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
-    return null;
+    if (existing && hasLegacyIncompleteHttpCheck(existing) && existing.domain) {
+      try {
+        const fresh = await runLiveDomainScan({ url: existing.domain });
+        const upgraded = {
+          ...fresh,
+          shareId,
+          sharePath: `/r/${shareId}`,
+          ownerId: existing.ownerId || null,
+          isPublic: existing.isPublic !== false,
+          createdAt: existing.createdAt || fresh.scannedAt,
+          rescannedAt: fresh.scannedAt
+        };
+        recentMemoryReports.set(shareId, upgraded);
+        await adminDb.collection('audits').doc(shareId).set(upgraded).catch(() => {});
+        return upgraded;
+      } catch {
+        // If target homepage itself is currently unreachable, return existing so ScorecardView alerts accurately
+      }
+    }
+    return existing;
   }
 
   app.get('/api/reports', async (_req, res) => {
@@ -222,6 +257,14 @@ export function createApp() {
     }
     let agencyPitch = null;
     const pitchId = req.query.pitch ? String(req.query.pitch) : '';
+    trackReportOpen({
+      shareId: report.shareId || req.params.shareId,
+      domain: report.domain || '',
+      overallScore: report.overallScore,
+      grade: report.grade || '',
+      pitchId,
+      req
+    });
     if (pitchId) {
       try {
         const pitchSnap = await adminDb.collection('pitch_links').doc(pitchId).get();
@@ -380,6 +423,38 @@ export function createApp() {
     });
   });
 
+  // Private Owner Command Center APIs (Restricted to verified owner Firebase ID token)
+  app.get('/api/owner/summary', requireOwner, async (req, res) => {
+    try {
+      const summary = await buildOwnerSummary(req.user);
+      return res.status(200).json(summary);
+    } catch (err) {
+      return res.status(500).json({
+        error: 'OWNER_SUMMARY_FAILED',
+        message: err?.message || 'Unable to load owner telemetry summary.'
+      });
+    }
+  });
+
+  app.post('/api/owner/confirm-paypal', requireOwner, async (req, res) => {
+    try {
+      const { order, transaction, amount, currency = 'USD', confirmed = '' } = req.body || {};
+      const expiresAt = await recordPayment(adminDb, adminAuth, {
+        order: String(order || '').trim(),
+        transaction: String(transaction || '').trim().toUpperCase(),
+        amount: Number(amount),
+        currency: String(currency || 'USD').trim().toUpperCase(),
+        confirmed: String(confirmed || '').trim()
+      });
+      return res.status(200).json({ activated: true, order, expiresAt });
+    } catch (err) {
+      return res.status(400).json({
+        error: 'PAYPAL_CONFIRMATION_FAILED',
+        message: err?.message || 'Could not confirm PayPal receipt.'
+      });
+    }
+  });
+
   // Static compiled assets from Vite dist/
   if (fs.existsSync(distDir)) {
     app.use('/assets', express.static(path.join(distDir, 'assets'), { maxAge: '7d', immutable: true }));
@@ -398,6 +473,12 @@ export function createApp() {
     const templateHtml = fs.readFileSync(templatePath, 'utf8');
     const origin = getPublicOrigin(req);
     const lang = req.query.lang === 'ar' ? 'ar' : 'en';
+
+    if (req.path === '/owner') {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    } else if (!isLikelyAutomatedBot(req) && !/\.[a-z0-9]{2,5}$/i.test(req.path)) {
+      trackDailyStat('pageViews', 1);
+    }
 
     let auditReport = null;
     if (req.path.startsWith('/r/')) {
